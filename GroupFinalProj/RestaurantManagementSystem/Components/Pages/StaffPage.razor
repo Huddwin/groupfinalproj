@@ -1,0 +1,255 @@
+﻿@page "/staff"
+@using System.ComponentModel.DataAnnotations
+@using RestaurantManagementSystem.Models
+@inject RestaurantManagementSystem.Data.RestaurantDbContext Db
+
+<!-- 
+  Staff Management Page
+  Inputs: name, phone, role from the Add/Edit forms 
+  Processing: creates/reads/updates/deletes Staff rows 
+  Outputs: Updated staff table on screen
+-->
+
+<h3>Staff Management</h3>
+
+@if (!string.IsNullOrWhiteSpace(StatusMessage))
+{
+    <div style="margin:.5rem 0; padding:.5rem; border-radius:.5rem; background:#eef;">
+        @StatusMessage
+    </div>
+}
+
+<!-- ADD STAFF -->
+<EditForm Model="addModel" OnValidSubmit="AddStaff">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+
+    <div style="display:grid; grid-template-columns: 1fr 1fr 1fr auto; gap:.5rem; align-items:end; margin:.75rem 0;">
+        <div>
+            <label>Name</label>
+            <InputText class="form-control" @bind-Value="addModel.Name" />
+        </div>
+
+        <div>
+            <label>Phone</label>
+            <InputText class="form-control" @bind-Value="addModel.PhoneNumber" />
+        </div>
+
+        <div>
+            <label>Role</label>
+            <InputSelect class="form-control" @bind-Value="addModel.Role">
+                <option value="">-- pick a role --</option>
+                @foreach (var r in Roles)
+                {
+                    <option value="@r">@r</option>
+                }
+            </InputSelect>
+        </div>
+
+        <button type="submit" class="btn btn-primary">Add Staff</button>
+    </div>
+</EditForm>
+
+<!-- STAFF LIST -->
+<table class="table">
+    <thead>
+        <tr>
+            <th style="width:35%">Name</th>
+            <th style="width:25%">Phone</th>
+            <th style="width:20%">Role</th>
+            <th style="width:20%">Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        @if (staff.Count == 0)
+        {
+            <tr><td colspan="4"><em>No staff yet. Add your first team member above.</em></td></tr>
+        }
+        else
+        {
+            @foreach (var s in staff)
+            {
+                var isEditing = editingId == s.StaffId;
+                <tr>
+                    <td>
+                        @if (isEditing)
+                        {
+                            <InputText class="form-control" @bind-Value="editModel.Name" />
+                        }
+                        else { @s.Name }
+                    </td>
+                    <td>
+                        @if (isEditing)
+                        {
+                            <InputText class="form-control" @bind-Value="editModel.PhoneNumber" />
+                        }
+                        else { @s.PhoneNumber }
+                    </td>
+                    <td>
+                        @if (isEditing)
+                        {
+                            <InputSelect class="form-control" @bind-Value="editModel.Role">
+                                <option value="">-- pick a role --</option>
+                                @foreach (var r in Roles)
+                                {
+                                    <option value="@r">@r</option>
+                                }
+                            </InputSelect>
+                        }
+                        else { @s.Role }
+                    </td>
+                    <td>
+                        @if (isEditing)
+                        {
+                            <button class="btn btn-success btn-sm" @onclick="SaveEdit">Save</button>
+                            <button class="btn btn-secondary btn-sm" style="margin-left:.4rem" @onclick="CancelEdit">Cancel</button>
+                        }
+                        else
+                        {
+                            <button class="btn btn-outline-primary btn-sm" @onclick="() => StartEdit(s)">Edit</button>
+                            <button class="btn btn-outline-danger btn-sm" style="margin-left:.4rem" @onclick="() => DeleteStaff(s.StaffId)">Delete</button>
+                        }
+                    </td>
+                </tr>
+            }
+        }
+    </tbody>
+</table>
+
+@code {
+    // ---------- View state ----------
+    List<Staff> staff = new();
+    string StatusMessage = "";
+    readonly string[] Roles = new[] { "Waiter", "Chef", "Manager" };
+
+    // Add model with validation
+    StaffInput addModel = new();
+
+    // Edit state/model
+    int? editingId = null;
+    StaffInput editModel = new();
+
+    protected override void OnInitialized()
+    {
+        Load();
+    }
+
+    void Load()
+    {
+        staff = Db.Staffs
+                 .OrderBy(s => s.Name)
+                 .ToList();
+        StateHasChanged();
+    }
+
+    // ---------- Create ----------
+    async Task AddStaff()
+    {
+        StatusMessage = "";
+        try
+        {
+            var entity = new Staff
+            {
+                Name = addModel.Name.Trim(),
+                PhoneNumber = addModel.PhoneNumber.Trim(),
+                Role = addModel.Role
+            };
+
+            Db.Staffs.Add(entity);
+            await Db.SaveChangesAsync();
+
+            addModel = new();          // reset form
+            StatusMessage = "Staff member added.";
+            Load();
+        }
+        catch (Exception)
+        {
+            StatusMessage = "Could not add staff. Please check inputs and try again.";
+        }
+    }
+
+    // ---------- Edit ----------
+    void StartEdit(Staff s)
+    {
+        editingId = s.StaffId;
+        editModel = new StaffInput
+        {
+            Name = s.Name,
+            PhoneNumber = s.PhoneNumber,
+            Role = s.Role
+        };
+    }
+
+    void CancelEdit()
+    {
+        editingId = null;
+        editModel = new();
+    }
+
+    async Task SaveEdit()
+    {
+        if (editingId is null) return;
+
+        var ctx = new ValidationContext(editModel);
+        var results = new List<ValidationResult>();
+        if (!Validator.TryValidateObject(editModel, ctx, results, true))
+        {
+            StatusMessage = "Please correct edit form errors.";
+            return;
+        }
+
+        try
+        {
+            var entity = Db.Staffs.FirstOrDefault(s => s.StaffId == editingId.Value);
+            if (entity is null) { StatusMessage = "Record no longer exists."; return; }
+
+            entity.Name = editModel.Name.Trim();
+            entity.PhoneNumber = editModel.PhoneNumber.Trim();
+            entity.Role = editModel.Role;
+
+            await Db.SaveChangesAsync();
+
+            StatusMessage = "Changes saved.";
+            editingId = null;
+            Load();
+        }
+        catch (Exception)
+        {
+            StatusMessage = "Could not save changes. Please try again.";
+        }
+    }
+
+    // ---------- Delete ----------
+    async Task DeleteStaff(int id)
+    {
+        StatusMessage = "";
+        try
+        {
+            var entity = Db.Staffs.FirstOrDefault(s => s.StaffId == id);
+            if (entity is null) return;
+
+            Db.Staffs.Remove(entity);
+            await Db.SaveChangesAsync();
+
+            StatusMessage = "Staff member deleted.";
+            Load();
+        }
+        catch (Exception)
+        {
+            StatusMessage = "Delete failed. Please try again.";
+        }
+    }
+
+    // ---------- Form models with validation ----------
+    public class StaffInput
+    {
+        [Required, StringLength(60)]
+        public string Name { get; set; } = "";
+
+        [Required, StringLength(30)]
+        public string PhoneNumber { get; set; } = "";
+
+        [Required]
+        public string Role { get; set; } = "";
+    }
+}

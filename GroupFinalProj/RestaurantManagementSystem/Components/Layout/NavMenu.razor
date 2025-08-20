@@ -1,0 +1,58 @@
+﻿@using Microsoft.AspNetCore.Components.Routing
+@using RestaurantManagementSystem.Components
+
+
+<div class="top-row ps-3 navbar navbar-dark">
+    <div class="container-fluid">
+        <a class="navbar-brand" href="/">RMSystem</a>
+    </div>
+</div>
+
+<input type="checkbox" title="Navigation menu" class="navbar-toggler" />
+
+<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
+    <nav class="d-flex flex-column min-vh-100">
+
+        <!-- Menu Management navigation -->
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="/menu" Match="NavLinkMatch.All">
+                <span class="bi bi-list" aria-hidden="true"></span> Menu Management
+            </NavLink>
+        </div>
+
+        <!-- Table Management navigation -->
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="/tables">
+                <span class="bi bi-table" aria-hidden="true"></span> Table Management
+            </NavLink>
+        </div>
+
+        <!-- Staff Management navigation -->
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="/staff">
+                <span class="bi bi-people" aria-hidden="true"></span> Staff Management
+            </NavLink>
+        </div>
+
+        <!-- Orders Navigation -->
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="/orders">
+                <span class="bi bi-receipt" aria-hidden="true"></span> Orders
+            </NavLink>
+        </div>
+
+        <!-- Home button to return to homepage -->
+        <hr class="my-2 mx-3" />
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="/">
+                <span class="bi bi-house-door" aria-hidden="true"></span> Home
+            </NavLink>
+        </div>
+
+        <!-- system clock and date -->
+        <div class="px-3 pb-3">
+            <Clock />
+        </div>
+
+    </nav>
+</div>

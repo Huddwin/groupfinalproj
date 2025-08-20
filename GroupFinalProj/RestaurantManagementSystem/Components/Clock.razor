@@ -1,0 +1,30 @@
+﻿@namespace RestaurantManagementSystem.Components
+@implements IDisposable
+
+<div class="sidebar-clock text-light">
+    <div class="date">@now.ToString("dddd, MMM d")</div>
+    <div class="time">@now.ToString("h:mm:ss tt")</div>
+</div>
+
+@code {
+    private DateTime now = DateTime.Now;
+    private System.Timers.Timer? timer;
+
+    protected override void OnInitialized()
+    {
+        timer = new System.Timers.Timer(1000);
+        timer.Elapsed += (_, __) =>
+        {
+            now = DateTime.Now;
+            InvokeAsync(StateHasChanged);
+        };
+        timer.AutoReset = true;
+        timer.Start();
+    }
+
+    public void Dispose()
+    {
+        timer?.Stop();
+        timer?.Dispose();
+    }
+}

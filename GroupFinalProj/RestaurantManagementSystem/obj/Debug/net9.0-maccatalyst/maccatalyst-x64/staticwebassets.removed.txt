@@ -1,0 +1,4 @@
+C:\Users\Wabby\Downloads\GroupFinalProj\GroupFinalProj\RestaurantManagementSystem\wwwroot\css\app.css
+C:\Users\Wabby\Downloads\GroupFinalProj\GroupFinalProj\RestaurantManagementSystem\wwwroot\css\bootstrap\bootstrap.min.css
+C:\Users\Wabby\Downloads\GroupFinalProj\GroupFinalProj\RestaurantManagementSystem\wwwroot\css\bootstrap\bootstrap.min.css.map
+C:\Users\Wabby\Downloads\GroupFinalProj\GroupFinalProj\RestaurantManagementSystem\wwwroot\index.html

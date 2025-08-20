@@ -1,0 +1,241 @@
+﻿@page "/menu"
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Components.Forms
+@using RestaurantManagementSystem.Models
+@inject RestaurantManagementSystem.Data.RestaurantDbContext Db
+
+<!-- Page title -->
+<h3>Menu Management</h3>
+
+<!-- Show status messages like success or error -->
+@if (!string.IsNullOrWhiteSpace(StatusMessage))
+{
+    <div style="margin:.5rem 0; padding:.5rem; border-radius:.5rem; background:#eef;">
+        @StatusMessage
+    </div>
+}
+
+<!-- Table displaying the list of menu items -->
+<table class="table">
+    <thead>
+        <tr>
+            <th style="width:30%">Name</th>
+            <th style="width:15%">Price</th>
+            <th style="width:40%">Description</th>
+            <th style="width:15%">Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        <!-- Show message if no menu items are available -->
+        @if (menu.Count == 0)
+        {
+            <tr><td colspan="4"><em>No menu items yet. Add your first one below.</em></td></tr>
+        }
+        else
+        {
+            <!-- Loop through each menu item -->
+            @foreach (var m in menu)
+            {
+                <!-- input fields in item edit -->
+                if (editingId == m.MenuItemId)
+                {
+                    <tr>
+                        <td>
+                            <input class="form-control" @bind="editModel.Name" />
+                        </td>
+                        <td>
+                            <input class="form-control" type="number" step="0.01" @bind="editModel.Price" />
+                        </td>
+                        <td>
+                            <input class="form-control" @bind="editModel.Description" />
+                        </td>
+                        <td>
+                            <!-- Save and Cancel buttons for editing -->
+                            <button class="btn btn-success btn-sm" @onclick="SaveEdit">Save</button>
+                            <button class="btn btn-outline-secondary btn-sm" style="margin-left:.35rem" @onclick="CancelEdit">Cancel</button>
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    <tr>
+                        <td>@m.Name</td>
+                        <td>@m.Price.ToString("C")</td>
+                        <td>@m.Description</td>
+                        <td>
+                            <button class="btn btn-outline-primary btn-sm" @onclick="() => BeginEdit(m)">Edit</button>
+                            <button class="btn btn-outline-danger btn-sm" style="margin-left:.35rem" @onclick="() => Delete(m.MenuItemId)">Delete</button>
+                        </td>
+                    </tr>
+                }
+            }
+        }
+    </tbody>
+</table>
+
+<!-- Form for adding a new menu item -->
+<EditForm Model="addModel" OnValidSubmit="Add" class="card p-3" style="max-width:900px;">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+
+    <div class="row g-3">
+        <!-- Name input with validation -->
+        <div class="col-md-4">
+            <label class="form-label">Name</label>
+            <input class="form-control" @bind="addModel.Name" />
+            <ValidationMessage For="@(() => addModel.Name)" />
+        </div>
+
+        <!-- Price input with validation -->
+        <div class="col-md-2">
+            <label class="form-label">Price</label>
+            <input class="form-control" type="number" step="0.01" @bind="addModel.Price" />
+            <ValidationMessage For="@(() => addModel.Price)" />
+        </div>
+
+        <!-- Description input with validation -->
+        <div class="col-md-6">
+            <label class="form-label">Description</label>
+            <input class="form-control" @bind="addModel.Description" />
+            <ValidationMessage For="@(() => addModel.Description)" />
+        </div>
+
+        <!-- Submit button to add the new menu item -->
+        <div class="col-12">
+            <button type="submit" class="btn btn-primary">Add Menu Item</button>
+        </div>
+    </div>
+</EditForm>
+
+@code {
+    // List to menu items 
+    List<MenuItem> menu = new();
+
+    // Message to display status feedback (success or error)
+    string StatusMessage = "";
+
+    // Add Menu Item form
+    MenuItemInput addModel = new();
+
+    // Track edited menu item ID (null if none)
+    int? editingId;
+
+    // Model for editing menu item inputs
+    MenuItemInput editModel = new();
+
+    // Load menu items when the component is initialized
+    protected override void OnInitialized() => Load();
+
+    // Load menu items from the database, ordered by name
+    void Load()
+    {
+        menu = Db.MenuItems.OrderBy(m => m.Name).ToList();
+        StateHasChanged();
+    }
+
+    // Method to add a new menu item to the database
+    async Task Add()
+    {
+        StatusMessage = "";
+        try
+        {
+            var entity = new MenuItem
+            {
+                Name = addModel.Name.Trim(),
+                Price = addModel.Price,
+                Description = addModel.Description.Trim()
+            };
+
+            Db.MenuItems.Add(entity);
+            await Db.SaveChangesAsync();
+
+            // Reset the add model and refresh menu list
+            addModel = new();
+            StatusMessage = "Menu item added.";
+            Load();
+        }
+        catch (Exception ex)
+        {
+            // Show error if add operation fails
+            StatusMessage = $"Could not add item: {ex.Message}";
+        }
+    }
+
+    // Prepare to edit the selected menu item
+    void BeginEdit(MenuItem m)
+    {
+        editingId = m.MenuItemId;
+        editModel = new MenuItemInput
+        {
+            Name = m.Name,
+            Price = m.Price,
+            Description = m.Description
+        };
+    }
+
+    // Save edited menu item changes to the database
+    async Task SaveEdit()
+    {
+        if (editingId is null) return;
+
+        try
+        {
+            var entity = Db.MenuItems.FirstOrDefault(x => x.MenuItemId == editingId.Value);
+            if (entity is null) { CancelEdit(); return; }
+
+            entity.Name = (editModel.Name ?? "").Trim();
+            entity.Price = editModel.Price;
+            entity.Description = (editModel.Description ?? "").Trim();
+
+            await Db.SaveChangesAsync();
+            StatusMessage = "Menu item updated.";
+            CancelEdit();
+            Load();
+        }
+        catch (Exception ex)
+        {
+            // Show error if update fails
+            StatusMessage = $"Update failed: {ex.Message}";
+        }
+    }
+
+    // Cancel editing mode and reset edit model
+    void CancelEdit()
+    {
+        editingId = null;
+        editModel = new();
+    }
+
+    // Delete a menu item by its ID from the database
+    void Delete(int id)
+    {
+        var entity = Db.MenuItems.FirstOrDefault(x => x.MenuItemId == id);
+        if (entity is null) return;
+
+        try
+        {
+            Db.MenuItems.Remove(entity);
+            Db.SaveChanges();
+            StatusMessage = "Menu item deleted.";
+            Load();
+        }
+        catch (Exception ex)
+        {
+            // Show error if deletion fails
+            StatusMessage = $"Delete failed: {ex.Message}";
+        }
+    }
+
+    // Input model with validation attributes for form binding
+    public class MenuItemInput
+    {
+        [Required, StringLength(60)]
+        public string? Name { get; set; }
+
+        [Range(0.01, 1000)]
+        public decimal Price { get; set; }
+
+        [Required, StringLength(200)]
+        public string? Description { get; set; }
+    }
+}

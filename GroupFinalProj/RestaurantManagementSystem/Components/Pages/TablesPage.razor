@@ -1,0 +1,203 @@
+﻿@page "/tables"
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Components.Forms
+@using RestaurantManagementSystem.Models
+@inject RestaurantManagementSystem.Data.RestaurantDbContext Db
+
+<h3>Table Management</h3>
+
+@if (!string.IsNullOrWhiteSpace(StatusMessage))
+{
+    <div style="margin:.5rem 0; padding:.6rem; border-radius:.5rem; background:#eef;">
+        @StatusMessage
+    </div>
+}
+
+<table class="table">
+    <thead>
+        <tr>
+            <th style="width:20%">Table Number</th>
+            <th style="width:20%">Capacity</th>
+            <th style="width:25%">Status</th>
+            <th style="width:35%">Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        @if (rows.Count == 0)
+        {
+            <tr><td colspan="4"><em>No tables yet. Add one below.</em></td></tr>
+        }
+        else
+        {
+            @foreach (var t in rows)
+            {
+                <tr>
+                    <td>@t.Number</td>
+                    <td>@t.Capacity</td>
+                    <td>@t.Status</td>
+                    <td>
+                        <button class="btn btn-outline-secondary btn-sm" @onclick="() => BeginEdit(t.TableId)">Edit</button>
+                        <button class="btn btn-outline-danger btn-sm" style="margin-left:.4rem" @onclick="() => DeleteTable(t.TableId)">Delete</button>
+                        <button class="btn btn-outline-primary btn-sm" style="margin-left:.4rem" @onclick="() => SetStatus(t.TableId, true)">Reserve</button>
+                        <button class="btn btn-outline-success btn-sm" style="margin-left:.4rem" @onclick="() => SetStatus(t.TableId, false)">Free</button>
+                    </td>
+                </tr>
+            }
+        }
+    </tbody>
+</table>
+
+<!-- Add -->
+<EditForm Model="addModel" OnValidSubmit="AddTable" class="card p-3" style="max-width:900px; margin-bottom:1rem;">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+    <div class="row g-3">
+        <div class="col-md-4">
+            <label class="form-label">Table Number</label>
+            <input class="form-control" @bind="addModel.Number" />
+            <ValidationMessage For="@(() => addModel.Number)" />
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">Capacity</label>
+            <input class="form-control" type="number" min="1" step="1" @bind="addModel.Capacity" />
+            <ValidationMessage For="@(() => addModel.Capacity)" />
+        </div>
+        <div class="col-12">
+            <button type="submit" class="btn btn-primary">Add Table</button>
+        </div>
+    </div>
+</EditForm>
+
+@if (isEditing)
+{
+    <!-- Edit -->
+    <EditForm Model="editModel" OnValidSubmit="SaveEdit" class="card p-3" style="max-width:900px;">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label">Table Number</label>
+                <input class="form-control" @bind="editModel.Number" />
+                <ValidationMessage For="@(() => editModel.Number)" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Capacity</label>
+                <input class="form-control" type="number" min="1" step="1" @bind="editModel.Capacity" />
+                <ValidationMessage For="@(() => editModel.Capacity)" />
+            </div>
+            <div class="col-12">
+                <button type="submit" class="btn btn-success">Save</button>
+                <button type="button" class="btn btn-outline-secondary" style="margin-left:.4rem" @onclick="CancelEdit">Cancel</button>
+            </div>
+        </div>
+    </EditForm>
+}
+
+@code {
+    List<Table> rows = new();
+    string StatusMessage = "";
+
+    bool isEditing;
+    int editingId;
+
+    TableInput addModel = new();
+    TableInput editModel = new();
+
+    protected override void OnInitialized() => Load();
+
+    void Load()
+    {
+        rows = Db.Tables.OrderBy(t => t.Number).ToList();
+        StateHasChanged();
+    }
+
+    async Task AddTable()
+    {
+        StatusMessage = "";
+        try
+        {
+            var entity = new Table
+            {
+                Number = addModel.Number.Trim(),
+                Capacity = addModel.Capacity,
+                Status = "Available"
+            };
+            Db.Tables.Add(entity);
+            await Db.SaveChangesAsync();
+            addModel = new();
+            StatusMessage = "Table added.";
+            Load();
+        }
+        catch { StatusMessage = "Could not add table."; }
+    }
+
+    void BeginEdit(int id)
+    {
+        var t = Db.Tables.FirstOrDefault(x => x.TableId == id);
+        if (t is null) return;
+
+        editingId = id;
+        editModel = new TableInput { Number = t.Number, Capacity = t.Capacity };
+        isEditing = true;
+    }
+
+    async Task SaveEdit()
+    {
+        try
+        {
+            var t = Db.Tables.FirstOrDefault(x => x.TableId == editingId);
+            if (t is null) return;
+            t.Number = editModel.Number.Trim();
+            t.Capacity = editModel.Capacity;
+            await Db.SaveChangesAsync();
+            isEditing = false;
+            StatusMessage = "Table updated.";
+            Load();
+        }
+        catch { StatusMessage = "Update failed."; }
+    }
+
+    void CancelEdit()
+    {
+        isEditing = false;
+        editingId = 0;
+        editModel = new();
+    }
+
+    async Task DeleteTable(int id)
+    {
+        var t = Db.Tables.FirstOrDefault(x => x.TableId == id);
+        if (t is null) return;
+
+        try
+        {
+            Db.Tables.Remove(t);
+            await Db.SaveChangesAsync();
+            StatusMessage = "Table deleted.";
+            Load();
+        }
+        catch { StatusMessage = "Delete failed."; }
+    }
+
+    async Task SetStatus(int id, bool reserve)
+    {
+        var t = Db.Tables.FirstOrDefault(x => x.TableId == id);
+        if (t is null) return;
+
+        try
+        {
+            if (reserve) t.Reserve(); else t.Free();
+            await Db.SaveChangesAsync();
+            Load();
+        }
+        catch { StatusMessage = "Could not update status."; }
+    }
+
+    public class TableInput
+    {
+        [Required, StringLength(20)]
+        public string Number { get; set; } = "";
+        [Range(1, 20)]
+        public int Capacity { get; set; } = 2;
+    }
+}

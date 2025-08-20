@@ -1,0 +1,328 @@
+﻿@page "/orders"
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Components.Forms
+@using RestaurantManagementSystem.Models
+@inject RestaurantManagementSystem.Data.RestaurantDbContext Db
+@inject NavigationManager Nav
+
+<h3>Orders</h3>
+
+@if (!string.IsNullOrWhiteSpace(StatusMessage))
+{
+    <div style="margin:.5rem 0; padding:.6rem; border-radius:.5rem; background:#eef;">
+        @StatusMessage
+    </div>
+}
+
+<!-- START / RESUME ORDER -->
+<div class="card p-3" style="max-width:900px; margin-bottom:1rem;">
+    <div class="row g-3 align-items-end">
+        <div class="col-md-6">
+            <label class="form-label">Table</label>
+            <select class="form-select" @bind="selectedTableId">
+                <option value="">-- select a table --</option>
+                @foreach (var t in tables)
+                {
+                    <option value="@t.TableId">@t.Number (@t.Status)</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-6">
+            <button class="btn btn-primary" @onclick="StartOrResumeOrder">Start / Resume Order</button>
+        </div>
+    </div>
+</div>
+
+@if (currentOrder is not null)
+{
+    <!-- ORDER HEADER / ACTIONS -->
+    <div class="card p-3" style="max-width:900px; margin-bottom:1rem;">
+        <div class="row">
+            <div class="col-md-8">
+                <strong>Order #@currentOrder.OrderId</strong>
+                <div>Table: @currentTable?.Number</div>
+                <div>Created: @currentOrder.OrderTime.ToLocalTime().ToString("g")</div>
+                <div>Status: <span class="badge bg-secondary">@currentOrder.Status</span></div>
+            </div>
+            <div class="col-md-4 d-flex justify-content-end align-items-start" style="gap:.5rem">
+                <button class="btn btn-outline-secondary btn-sm" @onclick="CloseOrder">Close</button>
+                <button class="btn btn-outline-success btn-sm" @onclick="PayOrder">Pay</button>
+                <button class="btn btn-outline-danger btn-sm" @onclick="DeleteOrder">Delete Order</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ADD ITEM -->
+    <EditForm Model="addItem" OnValidSubmit="AddItem" class="card p-3" style="max-width:900px; margin-bottom:1rem;">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label">Menu Item</label>
+                <select class="form-select" @bind="addItem.MenuItemId">
+                    <option value="">-- pick an item --</option>
+                    @foreach (var m in menu)
+                    {
+                        <option value="@m.MenuItemId">@m.Name (@m.Price.ToString("C"))</option>
+                    }
+                </select>
+                <ValidationMessage For="@(() => addItem.MenuItemId)" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">Qty</label>
+                <input class="form-control" type="number" min="1" step="1" @bind="addItem.Quantity" />
+                <ValidationMessage For="@(() => addItem.Quantity)" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Special Instructions</label>
+                <input class="form-control" @bind="addItem.SpecialInstructions" />
+            </div>
+            <div class="col-12">
+                <button class="btn btn-primary" type="submit">Add Item</button>
+            </div>
+        </div>
+    </EditForm>
+
+    <!-- CURRENT ITEMS -->
+    <table class="table" style="max-width:900px;">
+        <thead>
+            <tr>
+                <th style="width:40%">Item</th>
+                <th style="width:15%">Price</th>
+                <th style="width:15%">Qty</th>
+                <th style="width:15%">Subtotal</th>
+                <th style="width:15%">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (items.Count == 0)
+            {
+                <tr><td colspan="5"><em>No items yet. Add something above.</em></td></tr>
+            }
+            else
+            {
+                @foreach (var row in items)
+                {
+                    <tr>
+                        <td>@row.MenuItemName</td>
+                        <td>@row.Price.ToString("C")</td>
+                        <td>@row.Quantity</td>
+                        <td>@((row.Price * row.Quantity).ToString("C"))</td>
+
+                        <td class="actions-cell text-nowrap">
+                            <div class="d-inline-flex align-items-center gap-2">
+                                <div class="btn-group btn-group-sm" role="group" aria-label="Quantity">
+                                    <button class="btn btn-outline-secondary" @onclick="() => ChangeQty(row.OrderItemId, +1)">+</button>
+                                    <button class="btn btn-outline-secondary" @onclick="() => ChangeQty(row.OrderItemId, -1)">&minus;</button>
+                                </div>
+                                <button class="btn btn-outline-danger btn-sm" @onclick="() => RemoveItem(row.OrderItemId)">Remove</button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            }
+        </tbody>
+        <tfoot>
+            <tr>
+                <td colspan="3" class="text-end"><strong>Total:</strong></td>
+                <td colspan="2"><strong>@Total.ToString("C")</strong></td>
+            </tr>
+        </tfoot>
+    </table>
+}
+
+<style>
+    .actions-cell {
+        white-space: nowrap;
+    }
+
+    .actions-cell .btn {
+        padding: .2rem .5rem;
+    }
+
+    @@media (max-width: 576px) {
+        .actions-cell .d-inline-flex {
+            gap: .4rem;
+        }
+    }
+</style>
+
+@code {
+    void Home() => Nav.NavigateTo("/");
+
+    string StatusMessage = "";
+    List<Table> tables = new();
+    List<MenuItem> menu = new();
+
+    Order? currentOrder;
+    Table? currentTable;
+
+    int? selectedTableId;
+    int TableId => selectedTableId ?? 0;
+
+    AddItemInput addItem = new();
+
+    List<ItemRow> items = new();
+    decimal Total => items.Sum(r => r.Price * r.Quantity);
+
+    protected override void OnInitialized()
+    {
+        tables = Db.Tables.OrderBy(t => t.Number).ToList();
+        menu = Db.MenuItems.OrderBy(m => m.Name).ToList();
+    }
+
+    async Task StartOrResumeOrder()
+    {
+        StatusMessage = "";
+        if (TableId <= 0) { StatusMessage = "Pick a table first."; return; }
+
+        currentTable = Db.Tables.FirstOrDefault(t => t.TableId == TableId);
+        if (currentTable is null) { StatusMessage = "Table not found."; return; }
+
+        currentOrder = Db.Orders
+            .Where(o => o.TableId == TableId && o.Status == "Open")
+            .OrderByDescending(o => o.OrderTime)
+            .FirstOrDefault();
+
+        if (currentOrder is null)
+        {
+            currentOrder = new Order
+            {
+                TableId = TableId,
+                OrderTime = DateTime.Now,
+                Status = "Open"
+            };
+            Db.Orders.Add(currentOrder);
+            await Db.SaveChangesAsync();
+
+            currentTable.Status = "Occupied";
+            await Db.SaveChangesAsync();
+        }
+
+        await LoadItems();
+    }
+
+    async Task AddItem()
+    {
+        StatusMessage = "";
+        if (currentOrder is null) { StatusMessage = "Start or resume an order first."; return; }
+
+        try
+        {
+            var entity = new OrderItem
+            {
+                OrderId = currentOrder.OrderId,
+                MenuItemId = addItem.MenuItemId!.Value,
+                Quantity = addItem.Quantity,
+                SpecialInstructions = addItem.SpecialInstructions?.Trim() ?? ""
+            };
+
+            Db.OrderItems.Add(entity);
+            await Db.SaveChangesAsync();
+
+            addItem = new();
+            await LoadItems();
+        }
+        catch
+        {
+            StatusMessage = "Could not add item. Please try again.";
+        }
+    }
+
+    async Task ChangeQty(int orderItemId, int delta)
+    {
+        var oi = Db.OrderItems.FirstOrDefault(x => x.OrderItemId == orderItemId);
+        if (oi is null) return;
+
+        oi.Quantity = Math.Max(1, oi.Quantity + delta);
+        await Db.SaveChangesAsync();
+        await LoadItems();
+    }
+
+    async Task RemoveItem(int orderItemId)
+    {
+        var oi = Db.OrderItems.FirstOrDefault(x => x.OrderItemId == orderItemId);
+        if (oi is null) return;
+
+        Db.OrderItems.Remove(oi);
+        await Db.SaveChangesAsync();
+        await LoadItems();
+    }
+
+    Task CloseOrder() => SetStatus("Closed");
+    Task PayOrder() => SetStatus("Paid");
+
+    async Task SetStatus(string status)
+    {
+        if (currentOrder is null) return;
+
+        currentOrder.Status = status;
+        await Db.SaveChangesAsync();
+
+        if (status is "Closed" or "Paid")
+        {
+            var t = Db.Tables.FirstOrDefault(x => x.TableId == currentOrder.TableId);
+            if (t != null) { t.Status = "Available"; await Db.SaveChangesAsync(); }
+        }
+
+        await LoadItems();
+    }
+
+    async Task DeleteOrder()
+    {
+        if (currentOrder is null) return;
+
+        try
+        {
+            var lineItems = Db.OrderItems.Where(x => x.OrderId == currentOrder.OrderId);
+            Db.OrderItems.RemoveRange(lineItems);
+            Db.Orders.Remove(currentOrder);
+            await Db.SaveChangesAsync();
+
+            var t = Db.Tables.FirstOrDefault(x => x.TableId == currentOrder.TableId);
+            if (t != null) { t.Status = "Available"; await Db.SaveChangesAsync(); }
+
+            currentOrder = null;
+            items.Clear();
+            StatusMessage = "Order deleted.";
+        }
+        catch
+        {
+            StatusMessage = "Could not delete order. Please try again.";
+        }
+    }
+
+    async Task LoadItems()
+    {
+        if (currentOrder is null) { items.Clear(); return; }
+
+        items = (from oi in Db.OrderItems.Where(x => x.OrderId == currentOrder.OrderId)
+                 join m in Db.MenuItems on oi.MenuItemId equals m.MenuItemId
+                 orderby m.Name
+                 select new ItemRow
+                 {
+                     OrderItemId = oi.OrderItemId,
+                     MenuItemName = m.Name,
+                     Price = m.Price,
+                     Quantity = oi.Quantity
+                 }).ToList();
+
+        StateHasChanged();
+    }
+
+    public class AddItemInput
+    {
+        [Required] public int? MenuItemId { get; set; }
+        [Range(1, 100)] public int Quantity { get; set; } = 1;
+        public string? SpecialInstructions { get; set; }
+    }
+
+    public class ItemRow
+    {
+        public int OrderItemId { get; set; }
+        public string MenuItemName { get; set; } = "";
+        public decimal Price { get; set; }
+        public int Quantity { get; set; }
+    }
+}
